@@ -482,11 +482,12 @@ if(SEL){arm();SEL=null;render();return}
 if(NAV.length){arm();const v=NAV.pop();try{history.replaceState(null,'',v=='home'?location.pathname+location.search:'#'+v)}catch(e){}render();scrollTo(0,0);return}
 if(cur!='home'){arm();try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}render();scrollTo(0,0);return}
 if(!pop)return;
-if(Date.now()-XT<2000){if(pop===2){try{NAPP.exitApp()}catch(e){}}else history.back();return}
+if(Date.now()-XT<2000){if(pop===3)return 'exit';if(pop===2){try{NAPP.exitApp()}catch(e){}}else history.back();return}
 XT=Date.now();arm();toast('اضغط رجوع مرة أخرى للخروج')}
 addEventListener('popstate',()=>backAct(1));
 if(NAPP)try{NAPP.addListener('backButton',()=>backAct(2))}catch(e){}
 function bk(){backAct(0)}
+window.__abqBack=function(){try{return backAct(3)==='exit'?'exit':'ok'}catch(e){return 'exit'}};
 /* ===== لصق جملة أسماء + الاتصال ===== */
 const BLK={txt:'',mode:'line',err:'',items:null};
 const blkClean=s=>String(s==null?'':s).replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g,'').replace(/\u00a0/g,' ').replace(/\u0640/g,'');
