@@ -62,50 +62,38 @@ jobs:
             <cache-path name="my_cache_images" path="." />
           </paths>
           EOF
-          cp native/MainActivity.java android/app/src/main/java/com/abuqumri/marks/MainActivity.java
-          grep -n "fileprovider" android/app/src/main/AndroidManifest.xml
+          mkdir -p android/app/src/main/java/com/abuqumri/marks
+          cat > android/app/src/main/java/com/abuqumri/marks/MainActivity.java <<'EOF'
+          package com.abuqumri.marks;
 
-      - name: Apply logo
-        run: |
-          SRC=icon-512.png
-          RES=android/app/src/main/res
-          BG=FFFFFF
-          for d in mdpi:48:108 hdpi:72:162 xhdpi:96:216 xxhdpi:144:324 xxxhdpi:192:432; do
-            IFS=: read n s f <<< "$d"
-            convert $SRC -resize ${s}x${s} $RES/mipmap-$n/ic_launcher.png
-            convert $SRC -resize ${s}x${s} $RES/mipmap-$n/ic_launcher_round.png
-            fg=$((f*62/100))
-            convert $SRC -resize ${fg}x${fg} -background none -gravity center -extent ${f}x${f} $RES/mipmap-$n/ic_launcher_foreground.png
-          done
-          # Remove Capacitor's default vector icon (blue X on grid) and point the adaptive icon at our logo
-          rm -f $RES/drawable/ic_launcher_background.xml $RES/drawable-v24/ic_launcher_foreground.xml
-          mkdir -p $RES/mipmap-anydpi-v26
-          for n in ic_launcher ic_launcher_round; do
-            printf '<?xml version="1.0" encoding="utf-8"?>\n<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n  <background android:drawable="@color/ic_launcher_background"/>\n  <foreground android:drawable="@mipmap/ic_launcher_foreground"/>\n</adaptive-icon>\n' > $RES/mipmap-anydpi-v26/$n.xml
-          done
-          # Android 12+ system splash: our logo on white
-          STY=$RES/values/styles.xml
-          if grep -q 'AppTheme.NoActionBarLaunch' $STY; then
-            sed -i '/name="AppTheme.NoActionBarLaunch"/a <item name="windowSplashScreenBackground">#FFFFFF</item><item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>' $STY
-          fi
-          printf '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n  <color name="ic_launcher_background">#%s</color>\n</resources>\n' "$BG" > $RES/values/ic_launcher_background.xml
-          find $RES -name 'splash.png' | while read f; do
-            dim=$(identify -format '%wx%h' "$f")
-            w=${dim%x*}; h=${dim#*x}
-            m=$(( w < h ? w : h ))
-            l=$(( m * 40 / 100 ))
-            convert $SRC -resize ${l}x${l} /tmp/logo.png
-            convert -size $dim xc:"#$BG" /tmp/logo.png -gravity center -composite "$f"
-          done
+          import android.content.ContentValues;
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.os.Build;
+          import android.os.Bundle;
+          import android.os.Environment;
+          import android.provider.MediaStore;
+          import android.util.Base64;
+          import android.webkit.JavascriptInterface;
+          import android.webkit.ValueCallback;
+          import android.webkit.WebView;
+          import androidx.activity.OnBackPressedCallback;
+          import androidx.core.content.FileProvider;
+          import com.getcapacitor.BridgeActivity;
+          import java.io.File;
+          import java.io.FileOutputStream;
+          import java.io.OutputStream;
 
-      - name: Build APK
-        working-directory: android
-        run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug
+          public class MainActivity extends BridgeActivity {
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: abu-qumri-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  final WebView wv = getBridge().getWebView();
+                  wv.addJavascriptInterface(new NativeBridge(), "AbqNative");
+
+                  getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+                      @Override
+                      public void handleOnBackPressed() {
+                          wv.evaluateJavascript(
+                              "(function(){try{return window.__abqBack?window.__abqBack():'exit'}catch(e){return 'exit'}})()",
