@@ -48,11 +48,8 @@ jobs:
           npx cap telemetry off
           npx cap add android
           npx cap sync android
-          echo "--- registered plugins ---"
-          cat android/app/src/main/assets/capacitor.plugins.json
-          for p in App Filesystem Share; do grep -q "\"classpath\".*$p" android/app/src/main/assets/capacitor.plugins.json || echo "WARNING plugin not listed: $p"; done
 
-      - name: Install native bridge (back button, save, share)
+      - name: File paths for sharing
         run: |
           mkdir -p android/app/src/main/res/xml
           cat > android/app/src/main/res/xml/file_paths.xml <<'EOF'
@@ -61,39 +58,121 @@ jobs:
             <external-path name="my_images" path="." />
             <cache-path name="my_cache_images" path="." />
           </paths>
-          EOF
+          EOF      - name: Install native bridge
+        run: |
           mkdir -p android/app/src/main/java/com/abuqumri/marks
           cat > android/app/src/main/java/com/abuqumri/marks/MainActivity.java <<'EOF'
           package com.abuqumri.marks;
-
-          import android.content.ContentValues;
-          import android.content.Intent;
+          import android.content.*;
           import android.net.Uri;
-          import android.os.Build;
-          import android.os.Bundle;
-          import android.os.Environment;
+          import android.os.*;
           import android.provider.MediaStore;
           import android.util.Base64;
-          import android.webkit.JavascriptInterface;
-          import android.webkit.ValueCallback;
-          import android.webkit.WebView;
+          import android.webkit.*;
           import androidx.activity.OnBackPressedCallback;
           import androidx.core.content.FileProvider;
           import com.getcapacitor.BridgeActivity;
-          import java.io.File;
-          import java.io.FileOutputStream;
-          import java.io.OutputStream;
-
+          import java.io.*;
           public class MainActivity extends BridgeActivity {
+           public void onCreate(Bundle b) {
+            super.onCreate(b);
+            final WebView w = getBridge().getWebView();
+            w.addJavascriptInterface(new Br(), "AbqNative");
+            getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+             public void handleOnBackPressed() {
+              w.evaluateJavascript("(function(){try{return window.__abqBack()}catch(e){return 'exit'}})()", new ValueCallback<String>() {
+               public void onReceiveValue(String v) {
+                if (v != null && v.contains("exit")) finish();
+               }
+              });
+             }
+            });
+           }
+           class Br {
+            @JavascriptInterface
+            public String save(String d, String n, String m) {
+             try {
+              byte[] x = Base64.decode(d, 0);
+              ContentValues c = new ContentValues();
+              c.put("_display_name", n.replaceAll("[^\\w.-]", "_"));
+              c.put("mime_type", m);
+              c.put("relative_path", Environment.DIRECTORY_DOWNLOADS + "/AbuQumri");
+              Uri u = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, c);
+              OutputStream o = getContentResolver().openOutputStream(u);
+              o.write(x);
+              o.close();
+              return "ok";
+             } catch (Throwable t) {
+              return "err:" + t;
+             }
+            }            @JavascriptInterface
+            public String share(String d, String n, String m) {
+             try {
+              byte[] x = Base64.decode(d, 0);
+              File dir = new File(getCacheDir(), "s");
+              dir.mkdirs();
+              File f = new File(dir, n.replaceAll("[^\\w.-]", "_"));
+              FileOutputStream o = new FileOutputStream(f);
+              o.write(x);
+              o.close();
+              Uri u = FileProvider.getUriForFile(MainActivity.this, getPackageName() + ".fileprovider", f);
+              final Intent i = new Intent(Intent.ACTION_SEND);
+              i.setType(m);
+              i.putExtra(Intent.EXTRA_STREAM, u);
+              i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+              runOnUiThread(new Runnable() {
+               public void run() {
+                startActivity(Intent.createChooser(i, "Share"));
+               }
+              });
+              return "ok";
+             } catch (Throwable t) {
+              return "err:" + t;
+             }
+            }
+           }
+          }
+          EOF      - name: Apply logo
+        run: |
+          SRC=icon-512.png
+          RES=android/app/src/main/res
+          BG=FFFFFF
+          for d in mdpi:48:108 hdpi:72:162 xhdpi:96:216 xxhdpi:144:324 xxxhdpi:192:432; do
+            IFS=: read n s f <<< "$d"
+            convert $SRC -resize ${s}x${s} $RES/mipmap-$n/ic_launcher.png
+            convert $SRC -resize ${s}x${s} $RES/mipmap-$n/ic_launcher_round.png
+            fg=$((f*62/100))
+            convert $SRC -resize ${fg}x${fg} -background none -gravity center -extent ${f}x${f} $RES/mipmap-$n/ic_launcher_foreground.png
+          done
+          # Remove Capacitor's default vector icon (blue X on grid) and point the adaptive icon at our logo
+          rm -f $RES/drawable/ic_launcher_background.xml $RES/drawable-v24/ic_launcher_foreground.xml
+          mkdir -p $RES/mipmap-anydpi-v26
+          for n in ic_launcher ic_launcher_round; do
+            printf '<?xml version="1.0" encoding="utf-8"?>\n<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n  <background android:drawable="@color/ic_launcher_background"/>\n  <foreground android:drawable="@mipmap/ic_launcher_foreground"/>\n</adaptive-icon>\n' > $RES/mipmap-anydpi-v26/$n.xml
+          done
+          # Android 12+ system splash: our logo on white
+          STY=$RES/values/styles.xml
+          if grep -q 'AppTheme.NoActionBarLaunch' $STY; then
+            sed -i '/name="AppTheme.NoActionBarLaunch"/a <item name="windowSplashScreenBackground">#FFFFFF</item><item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_foreground</item>' $STY
+          fi
+          printf '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n  <color name="ic_launcher_background">#%s</color>\n</resources>\n' "$BG" > $RES/values/ic_launcher_background.xml
+          find $RES -name 'splash.png' | while read f; do
+            dim=$(identify -format '%wx%h' "$f")
+            w=${dim%x*}; h=${dim#*x}
+            m=$(( w < h ? w : h ))
+            l=$(( m * 40 / 100 ))
+            convert $SRC -resize ${l}x${l} /tmp/logo.png
+            convert -size $dim xc:"#$BG" /tmp/logo.png -gravity center -composite "$f"
+          done
 
-              @Override
-              public void onCreate(Bundle savedInstanceState) {
-                  super.onCreate(savedInstanceState);
-                  final WebView wv = getBridge().getWebView();
-                  wv.addJavascriptInterface(new NativeBridge(), "AbqNative");
+      - name: Build APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
 
-                  getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
-                      @Override
-                      public void handleOnBackPressed() {
-                          wv.evaluateJavascript(
-                              "(function(){try{return window.__abqBack?window.__abqBack():'exit'}catch(e){return 'exit'}})()",
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: abu-qumri-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
