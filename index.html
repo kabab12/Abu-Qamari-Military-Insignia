@@ -166,7 +166,7 @@ function vHome(){const s=rd(D.clients.reduce((a,c)=>a+pn(c.total),0));return `<d
 ${cnBanner()}<div class="grid"><button class="big" onclick="F=nF();go('new')"><span class="hi">➕</span> عميل جديد</button><button class="big" onclick="go('notes')"><span class="hi">🖨</span> أسماء للطباعة (${D.notes.length})</button><button class="big" onclick="go('cn')"><span class="hi">🗒</span> ملاحظاتي${cnOpen().length?' ('+cnOpen().length+')':''}</button><button class="big" onclick="go('reports')"><span class="hi">🧾</span> الفواتير</button><button class="big alt" onclick="go('money')"><span class="hi">💰</span> حسابي</button><button class="big" onclick="go('edc')"><span class="hi">✏️</span> تعديل العملاء</button><button class="big alt" style="grid-column:1/-1;padding:8px 6px" onclick="oC()"><span class="hi">🧮</span> الآلة الحاسبة</button></div>
 <div class="card row"><span>جملة حسابي</span><span class="gd">${n(G())}</span></div>
 <div class="row"><h3>العملاء (${D.clients.length})</h3><button class="ib" onclick="allPdf()"><span class="hi">📚</span> تقرير شامل PDF</button><button class="ib" onclick="go('set')"><span class="hi">⚙</span> إعدادات</button></div>
-<div class="srch"><input id="hq" placeholder="🔍 ابحث عن عميل أو فئة" value="${esc(HQ)}" oninput="hqIn(this.value)" autocomplete="off"><button id="hqx" class="x" style="${HQ?'':'display:none'}" onclick="hqIn('');document.getElementById('hq').value=''">✕</button></div><div id="hl">${hList()}</div><div class="mu">اضغط على العميل لعرض تفاصيله، واضغط مطولاً للتعديل أو الحذف</div>`}
+<div class="srch"><input id="hq" placeholder="🔍 ابحث عن عميل أو فئة" value="${esc(HQ)}" oninput="hqIn(this.value)" autocomplete="off"><button id="hqx" class="x" style="${HQ?'':'display:none'}" onclick="hqIn('');document.getElementById('hq').value=''">✕</button></div><div id="hl">${hList()}</div><div class="mu">اضغط على العميل لعرض تفاصيله، واضغط مطولاً للتعديل أو الحذف</div><div class="mu" style="text-align:center;font-size:11px;opacity:.6;margin:10px 0">رقم النسخة: 63</div>`}
 function det(c){const r=[],d=c.dl,q=c.qm;
 if(c.names.length)r.push(['الأسماء ('+c.names.length+')',c.names.map((x,i)=>(i+1)+'. '+nt(x).split('\n').map((l,j)=>j?'   '+l:l).join('\n')).join('\n'),c.a.names,'names']);
 if(c.patches.length)r.push(['الباتشات ('+c.patches.reduce((a,x)=>a+pn(x.q),0)+')',c.patches.map(x=>x.ty+' × '+x.q).join('\n'),c.a.patches,'patches']);
@@ -472,10 +472,11 @@ document.addEventListener('input',e=>{const t=e.target;if(!t||!/^(INPUT|TEXTAREA
 document.addEventListener('selectstart',e=>{if(!(e.target.closest&&e.target.closest('input,textarea')))e.preventDefault()});
 addEventListener('hashchange',()=>{cl();render()});let LHr='',XT=0;
 const NAPP=(()=>{try{return Capacitor.isNativePlatform()&&Capacitor.Plugins.App?Capacitor.Plugins.App:null}catch(e){return null}})();
-if(!NAPP)try{history.replaceState(null,'',location.href);history.pushState({s:1},'',location.href)}catch(e){}
+let TRAP=0;const arm0=()=>{if(TRAP)return;try{history.pushState({s:1},'',location.href);TRAP=1}catch(e){}};
+if(!NAPP){['pointerup','touchend','click'].forEach(ev=>addEventListener(ev,arm0,true))}
 function backAct(pop){{const fd=document.getElementById('fdlg');if(fd){fd.remove();return}}
 const open=$('#md').className=='on',cur=location.hash.slice(1)||'home';
-const arm=()=>{if(pop===1)try{history.pushState({s:1},'',location.href)}catch(e){}};
+const arm=()=>{if(pop===1)TRAP=0};
 if(open){arm();cl();return}
 if(KE){arm();hideKB();return}
 if(SEL){arm();SEL=null;render();return}
