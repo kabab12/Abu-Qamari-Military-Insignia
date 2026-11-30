@@ -30,14 +30,14 @@ jobs:
       - name: Prepare web files
         run: |
           mkdir -p www
-          rsync -a --exclude='.git' --exclude='.github' --exclude='www' --exclude='supabase.sql' --exclude='node_modules' ./ www/
+          rsync -a --exclude='.git' --exclude='.github' --exclude='www' --exclude='supabase.sql' --exclude='node_modules' --exclude='native' ./ www/
 
       - name: Create Capacitor Android project
         env:
           CI: "true"
         run: |
           npm init -y
-          npm install --no-audit --no-fund @capacitor/core @capacitor/cli @capacitor/android
+          npm install --no-audit --no-fund @capacitor/core @capacitor/cli @capacitor/android @capacitor/app @capacitor/filesystem @capacitor/share
           cat > capacitor.config.json <<'EOF'
           {
             "appId": "com.abuqumri.marks",
@@ -48,6 +48,22 @@ jobs:
           npx cap telemetry off
           npx cap add android
           npx cap sync android
+          echo "--- registered plugins ---"
+          cat android/app/src/main/assets/capacitor.plugins.json
+          for p in App Filesystem Share; do grep -q "\"classpath\".*$p" android/app/src/main/assets/capacitor.plugins.json || echo "WARNING plugin not listed: $p"; done
+
+      - name: Install native bridge (back button, save, share)
+        run: |
+          mkdir -p android/app/src/main/res/xml
+          cat > android/app/src/main/res/xml/file_paths.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <paths xmlns:android="http://schemas.android.com/apk/res/android">
+            <external-path name="my_images" path="." />
+            <cache-path name="my_cache_images" path="." />
+          </paths>
+          EOF
+          cp native/MainActivity.java android/app/src/main/java/com/abuqumri/marks/MainActivity.java
+          grep -n "fileprovider" android/app/src/main/AndroidManifest.xml
 
       - name: Apply logo
         run: |
