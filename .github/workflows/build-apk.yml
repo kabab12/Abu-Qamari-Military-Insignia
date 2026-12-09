@@ -32,7 +32,7 @@ jobs:
           CI: "true"
         run: |
           npm init -y
-          npm install --no-audit --no-fund @capacitor/core @capacitor/cli @capacitor/android @capacitor/app @capacitor/filesystem @capacitor/share @capacitor/local-notifications
+          npm install --no-audit --no-fund @capacitor/core@^8 @capacitor/cli@^8 @capacitor/android@^8 @capacitor/app@^8 @capacitor/filesystem@^8 @capacitor/share@^8 @capacitor/local-notifications@^8
           cat > capacitor.config.json <<'EOF'
           {
             "appId": "com.abuqumri.marks",
@@ -177,9 +177,14 @@ jobs:
           chmod +x gradlew
           ok=0
           for i in 1 2 3 4; do
-            if ./gradlew assembleDebug --no-daemon; then ok=1; break; fi
+            ./gradlew assembleDebug --no-daemon 2>&1 | tee build.log
+            if [ "${PIPESTATUS[0]}" = "0" ]; then ok=1; break; fi
+            if ! grep -qE "429|Could not GET|Read timed out|Connection reset|Could not HEAD" build.log; then
+              echo "Build failed for a non-network reason; not retrying."
+              break
+            fi
             echo "Attempt $i failed (Maven 429 / network). Waiting before retry..."
-            sleep $((i*75))
+            sleep $((i*60))
           done
           [ "$ok" = 1 ]
       - name: Upload APK
