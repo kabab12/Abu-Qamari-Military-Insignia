@@ -858,6 +858,22 @@ function cnAmt(t){t=t.replace(/(\d),(\d{3})/g,'$1$2');const re=/(\d+(?:\.\d+)?)\
  if(/[\/\-.:]/.test(pre||'')||/^[\/\-.:]\d/.test(nx?after:''))continue;if(/(بعد|الساعه)\s*$/.test(before))continue;if(!m[2]&&/^\s*(ايام|يوم|اسبوع|اسابيع|باتش|باتشات|صباحا|مساء|ظهرا|عصرا|ليلا|قطعه|قطع|حبه|حبات|عميل|عملاء|اشخاص|شخص|خيط|علامه|علامات|يوميه|يوميات)/.test(after))continue;
  let v=+m[1];if(m[2]=='الف'||m[2]=='الاف'||m[2]=='k'||m[2]=='K')v*=1e3;else if(m[2]=='مليون')v*=1e6;return v}
  if(/(?<![ء-ي])الفين(?![ء-ي])/.test(t))return 2000;if(/(?<![ء-ي])الف(?![ء-ي])/.test(t))return 1000;return 0}
+const CNH={'واحده':1,'وحده':1,'اثنين':2,'اثنتين':2,'ثنتين':2,'ثلاثه':3,'اربعه':4,'خمسه':5,'سته':6,'سبعه':7,'ثمانيه':8,'تمانيه':8,'تسعه':9,'عشره':10,'احدعشر':11,'حداشر':11,'اثنعشر':12,'اثناعشر':12,'طناش':12,'ثلاث':3,'اربع':4,'خمس':5,'ست':6,'سبع':7,'ثمان':8,'تسع':9,'عشر':10};
+function cnTime(t){let h=null,mi=0,st=0,en=0,m;
+ m=t.match(/(\d{1,2}):(\d{2})/);if(m){h=+m[1];mi=+m[2];st=m.index;en=st+m[0].length}
+ if(h==null){m=t.match(/الساعه\s*(\d{1,2})(?![\d\/\-]|\.\d)/);if(m){h=+m[1];st=m.index;en=st+m[0].length}}
+ if(h==null){m=t.match(/الساعه\s*([ء-ي]+)/);if(m&&CNH[m[1]]){h=CNH[m[1]];st=m.index;en=st+m[0].length}}
+ if(h==null){m=t.match(/(?<![\d\/.\-:])(\d{1,2})\s*(?:صباحا|الصبح|صبحا|مساء|المساء|ظهرا|الظهر|عصرا|العصر|ليلا|الليل|فجرا|الفجر)/);if(m){h=+m[1];st=m.index;en=st+m[1].length}}
+ if(h==null)return null;
+ const aft=t.slice(en,en+40);let alaa=0;
+ if(m=aft.match(/^\s*و\s*(\d{1,2})\s*دق[ء-ي]{1,3}/))mi=+m[1];
+ else if(/^\s*و\s*(?:ال)?نصف?/.test(aft))mi=30;else if(/^\s*و\s*(?:ال)?ربع/.test(aft))mi=15;else if(/^\s*و\s*(?:ال)?ثلث/.test(aft))mi=20;
+ else if(/^\s*الا\s*ربع/.test(aft)){alaa=1;mi=45}else if(/^\s*الا\s*ثلث/.test(aft)){alaa=1;mi=40}
+ if(alaa){h=h-1;if(h<1)h=12}
+ const pw=aft+' '+t.slice(Math.max(0,st-12),st);let p='';
+ if(/مساء|المساء|عصر|العصر/.test(pw))p='pm';else if(/ظهر|الظهر/.test(pw))p='noon';else if(/ليل/.test(pw))p='night';else if(/صباح|صبح|فجر/.test(pw))p='am';
+ if(h<=12){if(p=='pm'){if(h<12)h+=12}else if(p=='noon'){if(h<6)h+=12}else if(p=='night'){if(h==12)h=0;else if(h>=6)h+=12}else if(p=='am'){if(h==12)h=0}else if(h>=1&&h<=6)h+=12}
+ if(h>23||mi>59)return null;return String(h).padStart(2,'0')+':'+String(mi).padStart(2,'0')}
 function cnParse(raw,hasC){
  const t=cnN(raw),now=new Date(),today=new Date(now.getFullYear(),now.getMonth(),now.getDate());let due=null,tm=null,m;
  const L='(?<![ء-ي])',R='(?![ء-ي])';
@@ -873,7 +889,7 @@ function cnParse(raw,hasC){
    for(const[i,p]of dm){if(new RegExp(L+p+R).test(t)){let k=(i-today.getDay()+7)%7;if(k==0)k=7;due=cnAdd(today,k);break}}}
   if(!due&&/(الاسبوع|اسبوع)\s*(القادم|الجاي|الجايه|الجاى|الجاي)/.test(t))due=cnAdd(today,7);
  }
- if(m=t.match(/(?:الساعه\s*)?(\d{1,2})(?::(\d{2}))?\s*(صباحا|مساء|ظهرا|عصرا|ليلا)/)||t.match(/الساعه\s*(\d{1,2})(?::(\d{2}))?()/)){let h=+m[1],mi=+(m[2]||0),p=m[3]||'';if(h<=23){if((p=='مساء'||p=='عصرا'||p=='ليلا')&&h<12)h+=12;if(p=='ظهرا'&&h<6)h+=12;tm=String(h).padStart(2,'0')+':'+String(mi).padStart(2,'0')}}
+ tm=cnTime(t);
  const req=CNREQ.test(t),amt=cnAmt(t),o1=t.search(CNOWE),o2=t.search(CNME),mon=CNMON.test(t)||amt>=100;let kind=null;
  if(mon&&(o1>=0||o2>=0))kind=o1>=0&&(o2<0||o1<o2)?'owed_me':'i_owe';
  else if(CNSTK.test(t)&&(CNPRD.test(t)||!hasC))kind='stock';
@@ -908,11 +924,27 @@ function cnSave(){const txt=($('#cni').value||'').trim();if(!txt)return toast('�
  const r=cnParse(txt,!!cid),c=cid&&D.clients.find(z=>z.id==cid),x=CNX.id&&D.cn.find(z=>z.id==CNX.id);
  const o={cid:cid||null,cname:c?c.name:'',txt,due:r.due,time:r.time,kind:r.kind,amt:r.amt};
  if(x)Object.assign(x,o);else D.cn.push(Object.assign({id:uid(),ts:Date.now(),done:0},o));
- sv();cl();toast(r.due?'تم — تذكير: '+cnLabel(r.due,r.time):CNP.includes(r.kind)?'تم — سأذكّرك به':'تم الحفظ');render()}
-function cnDone(id){const x=D.cn.find(z=>z.id==id);if(x){x.done=x.done?0:1;sv();render()}}
-function cnDel(id){cf('حذف الملاحظة؟',()=>{D.cn=D.cn.filter(z=>z.id!=id);sv();render()})}
-function cnNotif(){if(!('Notification' in window))return toast('جهازك لا يدعم الإشعارات');Notification.requestPermission().then(p=>{toast(p=='granted'?'تم تفعيل الإشعارات':'لم يُسمح بالإشعارات');if(p=='granted')cnPing(1)})}
-function cnPing(force){try{const r=cnDue();if(!r.n||!('Notification' in window)||Notification.permission!='granted')return;const k='abq_cnn',sig=td()+':'+r.n;if(!force&&localStorage.getItem(k)==sig)return;localStorage.setItem(k,sig);const body=r.g.map(z=>cnLabel(z.due)+': '+z.items.map(cnLine).join('، ')).concat(r.p.length?[r.p.length+' عناصر معلّقة']:[]).join('\n');navigator.serviceWorker&&navigator.serviceWorker.ready?navigator.serviceWorker.ready.then(s=>s.showNotification('🔔 تنبيهات العملاء',{body,icon:'icon-192.png',tag:'abq-cn'})):new Notification('🔔 تنبيهات العملاء',{body})}catch(e){}}
+ sv();cnSchedQ();cl();toast(r.due?'تم — تذكير: '+cnLabel(r.due,r.time):CNP.includes(r.kind)?'تم — سأذكّرك به':'تم الحفظ');render()}
+function cnDone(id){const x=D.cn.find(z=>z.id==id);if(x){x.done=x.done?0:1;sv();cnSchedQ();render()}}
+function cnDel(id){cf('حذف الملاحظة؟',()=>{D.cn=D.cn.filter(z=>z.id!=id);sv();cnSchedQ();render()})}
+const lnP=()=>capPl('LocalNotifications');
+const lnHash=v=>{v=String(v);let h=7;for(let i=0;i<v.length;i++)h=(h*31+v.charCodeAt(i))|0;return (h&0x7fffffff)||3};
+const lnBase={channelId:'abq-notes',smallIcon:'ic_stat_notify'};
+let cnSchT;function cnSchedQ(){clearTimeout(cnSchT);cnSchT=setTimeout(cnSched,700)}
+async function cnSched(){const L=lnP();if(!L)return;try{const pr=await L.checkPermissions();if(pr.display!=='granted')return;
+ try{await L.createChannel({id:'abq-notes',name:'تنبيهات الملاحظات',description:'مواعيد الملاحظات والعملاء',importance:5,visibility:1,vibration:true})}catch(_){}
+ const pd=await L.getPending();if(pd&&pd.notifications&&pd.notifications.length)await L.cancel({notifications:pd.notifications.filter(z=>z.id!==2).map(z=>({id:z.id}))});
+ const now=Date.now(),list=[];
+ let ch=0;cnOpen().forEach(x=>{if(x.due&&x.txt){try{const r=cnParse(x.txt,!!x.cid);if(r.time&&r.time!==x.time){x.time=r.time;ch=1}}catch(_){}}});if(ch)try{localStorage.setItem(K,JSON.stringify(D))}catch(_){}
+ cnOpen().forEach(x=>{if(!x.due)return;const d=cnD(x.due);if(!d)return;const t=/^\d{1,2}:\d{2}$/.test(x.time||'')?x.time:'08:00',p=t.split(':');d.setHours(+p[0],+p[1],0,0);if(d.getTime()<=now+3000)return;list.push(Object.assign({id:lnHash(x.id),title:'🔔 '+(cnName(x)||'موعد ملاحظة'),body:cnLine(x),schedule:{at:d,allowWhileIdle:true}},lnBase))});
+ const pend=cnOpen().filter(x=>!x.due&&CNP.includes(x.kind));
+ if(pend.length)list.push(Object.assign({id:1,title:'📌 ملاحظات معلّقة ('+pend.length+')',body:pend.slice(0,4).map(x=>x.kind=='stock'?'🛒 '+x.txt:cnLine(x)).join('\n'),schedule:{on:{hour:9,minute:0},allowWhileIdle:true}},lnBase));
+ if(list.length)await L.schedule({notifications:list})}catch(e){}}
+function cnNotif(){const L=lnP();if(L){(async()=>{try{const p=await L.requestPermissions();if(p.display!=='granted')return toast('لم يُسمح بالإشعارات، فعّلها من إعدادات الهاتف ← التطبيقات ← أبو قمري ← الإشعارات');try{const e=await L.checkExactNotificationSetting();if(e&&e.exact_alarm==='denied'){toast('فعّل «المنبهات والتذكيرات» للتطبيق ليصل الإشعار في وقته بالضبط');await L.changeExactNotificationSetting()}}catch(_){}await cnSched();await L.schedule({notifications:[Object.assign({id:2,title:'🔔 أبو قمري',body:'تم تفعيل تنبيهات الملاحظات ✓ ستصلك في الستارة',schedule:{at:new Date(Date.now()+2000),allowWhileIdle:true}},lnBase)]});toast('تم تفعيل الإشعارات')}catch(e){toast('تعذّر تفعيل الإشعارات: '+String(e&&(e.message||e)).slice(0,80))}})();return}
+ try{if(window.Capacitor&&Capacitor.isNativePlatform&&Capacitor.isNativePlatform())return toast('هذه النسخة قديمة، أعد بناء التطبيق ثم ثبّته لتصلك الإشعارات في الستارة')}catch(_){}
+ if(!('Notification' in window))return toast('جهازك لا يدعم الإشعارات');Notification.requestPermission().then(p=>{toast(p=='granted'?'تم تفعيل الإشعارات':'لم يُسمح بالإشعارات');if(p=='granted')cnPing(1)})}
+setTimeout(cnSched,3000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)cnSchedQ()});
+function cnPing(force){try{if(lnP())return;const r=cnDue();if(!r.n||!('Notification' in window)||Notification.permission!='granted')return;const k='abq_cnn',sig=td()+':'+r.n;if(!force&&localStorage.getItem(k)==sig)return;localStorage.setItem(k,sig);const body=r.g.map(z=>cnLabel(z.due)+': '+z.items.map(cnLine).join('، ')).concat(r.p.length?[r.p.length+' عناصر معلّقة']:[]).join('\n');navigator.serviceWorker&&navigator.serviceWorker.ready?navigator.serviceWorker.ready.then(s=>s.showNotification('🔔 تنبيهات العملاء',{body,icon:'icon-192.png',tag:'abq-cn'})):new Notification('🔔 تنبيهات العملاء',{body})}catch(e){}}
 function cnPopup(){try{if($('#md').className=='on')return;const r=cnDue();if(!r.n)return;const k='abq_cnz',sig=td()+':'+r.n;if(localStorage.getItem(k)==sig)return;localStorage.setItem(k,sig);sheet(`<b>🔔 تذكير بالعملاء</b>`+r.g.map(z=>`<div style="margin:10px 0;line-height:1.8"><span class="gd">${esc(cnLabel(z.due))}</span>${z.names.length>1?` · 👥 ${z.names.length} عملاء مع بعض`:''}<div>${z.items.map(x=>esc(cnLine(x))).join('<br>')}</div></div>`).join('')+(r.p.length?`<div class="mu" style="margin:8px 0">📌 معلّق بدون موعد:<br>${esc(r.p.map(x=>x.kind=='stock'?'🛒 '+x.txt:cnLine(x)).join('\n')).replace(/\n/g,'<br>')}</div>`:'')+`<button class="o" onclick="cl();go('cn')">فتح ملاحظاتي</button><button class="o" onclick="cl()">إغلاق</button>`);cnPing()}catch(e){}}
 setTimeout(cnPopup,2500);document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(cnPopup,600)});
 
