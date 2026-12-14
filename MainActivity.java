@@ -1,11 +1,19 @@
 package com.abuqumri.marks;
 
 import android.content.ContentValues;
+import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.CancellationSignal;
 import android.os.Environment;
+import android.os.ParcelFileDescriptor;
+import android.print.PageRange;
+import android.print.PrintAttributes;
+import android.print.PrintDocumentAdapter;
+import android.print.PrintDocumentInfo;
+import android.print.PrintManager;
 import android.provider.MediaStore;
 import android.util.Base64;
 import android.webkit.JavascriptInterface;
@@ -101,6 +109,50 @@ public class MainActivity extends BridgeActivity {
                     @Override
                     public void run() {
                         startActivity(chooser);
+                    }
+                });
+                return "ok";
+            } catch (Throwable t) {
+                return "err:" + t;
+            }
+        }
+
+        @JavascriptInterface
+        public String print(String b64, String name, String mime) {
+            try {
+                final byte[] data = Base64.decode(b64, Base64.DEFAULT);
+                final String jobName = safeName(name);
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        PrintManager pm = (PrintManager) getSystemService(Context.PRINT_SERVICE);
+                        pm.print(jobName, new PrintDocumentAdapter() {
+                            @Override
+                            public void onLayout(PrintAttributes oldAttrs, PrintAttributes newAttrs,
+                                                 CancellationSignal signal, LayoutResultCallback callback, Bundle extras) {
+                                if (signal.isCanceled()) {
+                                    callback.onLayoutCancelled();
+                                    return;
+                                }
+                                PrintDocumentInfo info = new PrintDocumentInfo.Builder(jobName)
+                                    .setContentType(PrintDocumentInfo.CONTENT_TYPE_DOCUMENT)
+                                    .build();
+                                callback.onLayoutFinished(info, true);
+                            }
+
+                            @Override
+                            public void onWrite(PageRange[] pages, ParcelFileDescriptor dest,
+                                                CancellationSignal signal, WriteResultCallback callback) {
+                                try {
+                                    OutputStream os = new FileOutputStream(dest.getFileDescriptor());
+                                    os.write(data);
+                                    os.flush();
+                                    callback.onWriteFinished(new PageRange[]{PageRange.ALL_PAGES});
+                                } catch (Throwable t) {
+                                    callback.onWriteFailed(String.valueOf(t));
+                                }
+                            }
+                        }, null);
                     }
                 });
                 return "ok";
